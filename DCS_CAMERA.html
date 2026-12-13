@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>DCS CAMERA</title>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+:root{--bg:#0b0f14;--card:#151b23;--ln:#27303b;--tx:#e8edf3;--mu:#8b97a6;--ac:#33d17a;--bad:#ff5d5d}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:15px system-ui,sans-serif}
+body{padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+h1{font-size:20px;margin:0}.wrap{max-width:560px;margin:0 auto;padding:14px}
+.card{background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:12px;margin:10px 0}
+button,select,input,textarea{font:inherit;color:var(--tx);background:#202a35;border:1px solid var(--ln);border-radius:10px;padding:10px 12px}
+button{cursor:pointer}button.p{background:var(--ac);color:#04210f;border:0;font-weight:700}
+button.off{background:var(--bad);color:#fff;border:0}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+textarea,input[type=text]{width:100%}small,.mu{color:var(--mu)}.flow{display:flex;gap:4px;flex-wrap:wrap;font-size:12px;align-items:center}
+.flow b{padding:4px 8px;border-radius:99px;background:#202a35;color:var(--mu);font-weight:500}.flow b.on{background:var(--ac);color:#04210f}
+.code{font:700 40px monospace;letter-spacing:6px;color:var(--ac);text-align:center}
+#cam{position:fixed;inset:0;background:#000;display:none;flex-direction:column}
+#cv{flex:1;min-height:0;width:100%;object-fit:contain}
+#hud{position:absolute;top:calc(env(safe-area-inset-top) + 8px);left:8px;right:8px;display:flex;justify-content:space-between;pointer-events:none;font:12px monospace;color:#fff;text-shadow:0 0 3px #000}
+#bar{background:#0009;padding:8px 10px calc(env(safe-area-inset-bottom) + 8px)}
+#sl{display:none;max-height:38vh;overflow:auto;margin-bottom:8px}
+#sl label{display:grid;grid-template-columns:96px 1fr 52px;gap:6px;align-items:center;font-size:13px;margin:4px 0}
+#sl input{padding:0;width:100%}
+#shut{width:64px;height:64px;border-radius:50%;border:4px solid #fff;background:#fff3;padding:0}
+#shut.rec{background:var(--bad)}.seg button{padding:8px 12px}.seg button.on{background:var(--ac);color:#04210f}
+.hide{display:none!important}
+</style></head><body>
+
+<!-- ============ หน้าเลือกบทบาท / เชื่อมต่อ ============ -->
+<div class="wrap" id="home">
+ <h1>🎥 DCS CAMERA</h1>
+ <div class="mu">เลื่อนมือถือเป็นกล้องในเกม DCS ได้เหมือน VR</div>
+ <div class="card"><div class="flow" id="flow"><b>1 เชื่อมต่อ</b>→<b>2 ส่งภาพจอเกมลงมือถือ</b>→<b>3 มือถือ = กล้อง DCS</b>→<b>4 ปรับค่าได้</b></div></div>
+
+ <div class="card" id="pick"><div class="row">
+  <button class="p" onclick="role('host')">💻 โหมดคอม (Host)</button>
+  <button class="p" onclick="role('phone')">📱 โหมดมือถือ (กล้อง)</button></div>
+  <small>เปิดไฟล์เดียวกันทั้งสองเครื่อง · มือถือต้องเปิดผ่าน HTTPS (เช่น GitHub Pages / Netlify) เพื่อให้เซนเซอร์ทำงาน</small></div>
+
+ <div class="card hide" id="conn">
+  <div class="seg row"><button id="m1" class="on" onclick="setMode('code')">🔢 ต่อ Port (รหัส)</button><button id="m2" onclick="setMode('wifi')">📶 ใช้ Wi-Fi (วงเดียวกัน)</button></div>
+  <div id="hostUI" class="hide">
+   <p class="mu" id="hostHint"></p>
+   <div class="row"><button class="p" id="hBtn" onclick="hostStart()">▶ เลือกหน้าจอเกม DCS แล้วเริ่ม</button></div>
+   <div id="hCode" class="hide"><p class="mu">Port ของคุณ (ใส่ในมือถือ)</p><div class="code" id="codeBig">----</div></div>
+   <div id="hWifi" class="hide"><p class="mu">① คัดลอกข้อความนี้ไปวางในมือถือ</p><textarea id="offer" rows="3" readonly></textarea>
+    <p class="mu">② วางข้อความตอบกลับจากมือถือ</p><textarea id="ans" rows="3"></textarea><button class="p" onclick="hostAnswer()">เชื่อมต่อ</button></div>
+   <div class="card"><b>สะพานส่งท่าทางเข้า DCS</b><br><small>เบราว์เซอร์ส่ง UDP เองไม่ได้ จึงต้องรันสคริปต์เล็กๆ บนคอม (ต้องมี Python กับ <u>opentrack</u>)</small>
+    <div class="row" style="margin-top:8px"><button onclick="dlBridge()">⬇ โหลด dcs_bridge.py</button><span id="br" class="mu">สะพาน: ยังไม่เชื่อม</span></div>
+    <small>opentrack: Input = UDP over network (พอร์ต 4242) → Output = TrackIR/freetrack → เปิดใน DCS (ตั้งค่า TrackIR ในเกม)</small></div>
+   <div class="mu" id="poseV">ท่าทาง: –</div>
+  </div>
+  <div id="phoneUI" class="hide">
+   <div id="pCode"><p class="mu">ใส่ Port ที่แสดงบนคอม</p><div class="row"><input id="cin" type="text" inputmode="numeric" maxlength="4" placeholder="เช่น 4821" style="flex:1"><button class="p" onclick="phoneJoin()">เชื่อมต่อ</button></div></div>
+   <div id="pWifi" class="hide"><p class="mu">วางข้อความจากคอม</p><textarea id="off2" rows="3"></textarea><button class="p" onclick="phoneWifi()">สร้างข้อความตอบกลับ</button>
+    <p class="mu">คัดลอกกลับไปวางที่คอม แล้วรอเชื่อมต่อ</p><textarea id="ans2" rows="3" readonly></textarea></div>
+  </div>
+  <p id="msg" class="mu"></p>
+ </div>
+</div>
+
+<!-- ============ หน้ากล้อง (มือถือ) ============ -->
+<div id="cam">
+ <video id="vid" playsinline muted autoplay class="hide"></video>
+ <canvas id="cv"></canvas>
+ <div id="hud"><span id="hl">DCS CAM</span><span id="hr"></span></div>
+ <div id="bar">
+  <div id="sl"></div>
+  <div class="row" style="justify-content:space-between;flex-wrap:nowrap">
+   <button id="en" class="p" onclick="toggleEn()">● ติดตาม: เปิด</button>
+   <button id="shut" onclick="shutter()"></button>
+   <div class="seg row" style="flex-wrap:nowrap"><button id="tp" class="on" onclick="setCap('photo')">📷</button><button id="tv" onclick="setCap('video')">🎬</button></div>
+   <button onclick="sl.style.display=sl.style.display=='block'?'none':'block'">⚙</button>
+  </div>
+  <div class="row" style="margin-top:6px"><button onclick="recenter()">⌖ รีเซ็ตกึ่งกลาง</button>
+   <label><input type="checkbox" id="iy"> กลับ Yaw</label><label><input type="checkbox" id="ip"> กลับ Pitch</label><label><input type="checkbox" id="ir"> กลับ Roll</label></div>
+ </div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+let R=null,M='code',peer=null,pc=null,tx=()=>{},stream=null,bridge=false,enabled=true;
+const isPhone=/Android|iPhone|iPad/i.test(navigator.userAgent);
+const msg=t=>$('msg').textContent=t;
+function step(n){[...$('flow').querySelectorAll('b')].forEach((b,i)=>b.classList.toggle('on',i<n))}
+function role(r){R=r;$('pick').classList.add('hide');$('conn').classList.remove('hide');$(r=='host'?'hostUI':'phoneUI').classList.remove('hide');setMode('code');step(0)}
+function setMode(m){M=m;$('m1').classList.toggle('on',m=='code');$('m2').classList.toggle('on',m=='wifi');
+ $('pCode').classList.toggle('hide',m!='code');$('pWifi').classList.toggle('hide',m!='wifi');
+ $('hostHint').textContent=m=='code'?'ใช้เลข Port 4 หลัก (ต้องมีอินเทอร์เน็ตเพื่อจับคู่ แล้วภาพส่งตรงระหว่างเครื่อง)':'ไม่ต้องใช้อินเทอร์เน็ต: ทั้งสองเครื่องอยู่ Wi-Fi เดียวกัน แล้วคัดลอก/วางข้อความจับคู่'}
+const b64=o=>btoa(unescape(encodeURIComponent(JSON.stringify(o))));
+const unb64=s=>JSON.parse(decodeURIComponent(escape(atob(s.trim()))));
+const iceDone=p=>new Promise(r=>{if(p.iceGatheringState=='complete')return r();p.onicegatheringstatechange=()=>p.iceGatheringState=='complete'&&r();setTimeout(r,3500)});
+
+/* ---------- ฝั่งคอม ---------- */
+async function hostStart(){
+ try{stream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:60},audio:false})}catch(e){return msg('ไม่ได้เลือกหน้าจอ: '+e.message)}
+ $('hBtn').classList.add('hide');pingBridge();
+ if(M=='code'){
+  const code=String(1000+Math.random()*9000|0);$('codeBig').textContent=code;$('hCode').classList.remove('hide');
+  peer=new Peer('dcscam-'+code);
+  peer.on('error',e=>msg('Peer error: '+e.type));
+  peer.on('connection',c=>{c.on('open',()=>{tx=o=>c.open&&c.send(o);peer.call(c.peer,stream);connected()});c.on('data',onPose)});
+ }else{
+  pc=new RTCPeerConnection({iceServers:[]});const dc=pc.createDataChannel('p',{ordered:false,maxRetransmits:0});
+  dc.onopen=()=>{tx=o=>dc.readyState=='open'&&dc.send(JSON.stringify(o));connected()};dc.onmessage=e=>onPose(JSON.parse(e.data));
+  stream.getTracks().forEach(t=>pc.addTrack(t,stream));
+  await pc.setLocalDescription(await pc.createOffer());await iceDone(pc);
+  $('offer').value=b64(pc.localDescription);$('hWifi').classList.remove('hide');
+ }
+}
+async function hostAnswer(){try{await pc.setRemoteDescription(unb64($('ans').value));msg('กำลังเชื่อมต่อ...')}catch(e){msg('ข้อความไม่ถูกต้อง')}}
+function connected(){step(3);msg('✅ เชื่อมต่อแล้ว — ภาพจอเกมกำลังส่งไปมือถือ');stream.getVideoTracks()[0].onended=()=>msg('หยุดแชร์หน้าจอ')}
+let lastPose={};
+function onPose(d){lastPose=d;$('poseV').textContent=`ท่าทาง ${d.e?'ON':'OFF'} · Yaw ${d.y.toFixed(1)}° Pitch ${d.p.toFixed(1)}° Roll ${d.r.toFixed(1)}°`;
+ if(bridge)fetch('http://127.0.0.1:4243/',{method:'POST',body:JSON.stringify(d)}).catch(()=>{bridge=false;$('br').textContent='สะพาน: หลุด'})}
+async function pingBridge(){try{await fetch('http://127.0.0.1:4243/',{method:'POST',body:JSON.stringify({y:0,p:0,r:0})});bridge=true;$('br').textContent='สะพาน: ✅ เชื่อมแล้ว'}catch(e){bridge=false;$('br').textContent='สะพาน: ❌ ยังไม่รัน dcs_bridge.py';setTimeout(pingBridge,3000)}}
+const BRIDGE=`import socket,struct,json
+from http.server import BaseHTTPRequestHandler,HTTPServer
+u=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
+class H(BaseHTTPRequestHandler):
+    def ok(s):
+        s.send_response(200);s.send_header('Access-Control-Allow-Origin','*');s.send_header('Access-Control-Allow-Headers','*');s.send_header('Access-Control-Allow-Private-Network','true');s.end_headers()
+    def do_OPTIONS(s):s.ok()
+    def do_POST(s):
+        d=json.loads(s.rfile.read(int(s.headers['Content-Length'])))
+        u.sendto(struct.pack('<6d',0,0,0,d['y'],d['p'],d['r']),('127.0.0.1',4242));s.ok()
+    def log_message(*a):pass
+print('DCS bridge: http 4243 -> opentrack UDP 4242');HTTPServer(('127.0.0.1',4243),H).serve_forever()
+`;
+function dl(b,n){const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+function dlBridge(){dl(new Blob([BRIDGE],{type:'text/x-python'}),'dcs_bridge.py')}
+
+/* ---------- ฝั่งมือถือ ---------- */
+const vid=$('vid'),cv=$('cv'),c=cv.getContext('2d'),sl=$('sl');
+const CF='filter' in CanvasRenderingContext2D.prototype;
+async function askSensor(){if(typeof DeviceOrientationEvent!='undefined'&&DeviceOrientationEvent.requestPermission){try{await DeviceOrientationEvent.requestPermission()}catch(e){}}}
+async function phoneJoin(){
+ await askSensor();const code=$('cin').value.trim();if(code.length!=4)return msg('ใส่ Port 4 หลัก');
+ msg('กำลังเชื่อมต่อ...');peer=new Peer();peer.on('error',e=>msg('เชื่อมต่อไม่ได้: '+e.type));
+ peer.on('open',()=>{const cn=peer.connect('dcscam-'+code,{reliable:false});cn.on('open',()=>{tx=o=>cn.open&&cn.send(o);step(2)});
+  peer.on('call',call=>{call.answer();call.on('stream',showCam)})});
+}
+async function phoneWifi(){
+ await askSensor();try{pc=new RTCPeerConnection({iceServers:[]});
+ pc.ondatachannel=e=>{const dc=e.channel;tx=o=>dc.readyState=='open'&&dc.send(JSON.stringify(o));step(2)};
+ pc.ontrack=e=>showCam(e.streams[0]);
+ await pc.setRemoteDescription(unb64($('off2').value));await pc.setLocalDescription(await pc.createAnswer());await iceDone(pc);
+ $('ans2').value=b64(pc.localDescription);msg('คัดลอกข้อความด้านบนไปวางที่คอม')}catch(e){msg('ข้อความไม่ถูกต้อง')}
+}
+function showCam(s){vid.srcObject=s;vid.play();$('home').classList.add('hide');$('cam').style.display='flex';step(4);startCam()}
+
+/* ค่าปรับกล้อง */
+const S={contrast:100,exposure:100,focus:100,shutter:0,sat:100,hue:0,zoom:100,stab:30};
+const DEF=[['contrast','Contrast',50,200,'%'],['exposure','Exposure',30,250,'%'],['focus','Focus',0,100,'%'],['shutter','Shutter (เบลอ)',0,100,'%'],['sat','ความอิ่มตัวสี',0,300,'%'],['hue','เชดสี',-180,180,'°'],['zoom','ซูม',100,500,'%'],['stab','กันสั่น',0,95,'%']];
+sl.innerHTML=DEF.map(([k,l,a,b,u])=>`<label>${l}<input type="range" min="${a}" max="${b}" value="${S[k]}" oninput="S.${k}=+this.value;this.nextElementSibling.textContent=this.value+'${u}'"><span>${S[k]}${u}</span></label>`).join('');
+
+function startCam(){
+ (function draw(){
+  if(vid.videoWidth){
+   if(cv.width!=vid.videoWidth){cv.width=vid.videoWidth;cv.height=vid.videoHeight}
+   const z=S.zoom/100,w=cv.width/z,h=cv.height/z,f=`contrast(${S.contrast}%) brightness(${S.exposure}%) saturate(${S.sat}%) hue-rotate(${S.hue}deg) blur(${(100-S.focus)/100*8}px)`;
+   if(CF)c.filter=f;else cv.style.filter=f;
+   c.globalAlpha=1-S.shutter/100*.9;c.drawImage(vid,(cv.width-w)/2,(cv.height-h)/2,w,h,0,0,cv.width,cv.height);c.globalAlpha=1}
+  requestAnimationFrame(draw)})();
+ (function send(){
+  if(raw){const a=track(raw);if(enabled)tx({y:a[0],p:a[1],r:a[2],e:1});$('hr').textContent=`Y${a[0].toFixed(0)} P${a[1].toFixed(0)} R${a[2].toFixed(0)}`}
+  requestAnimationFrame(send)})();
+}
+
+/* เซนเซอร์: แปลง alpha/beta/gamma -> เวกเตอร์ทิศกล้องหลัง (หันตรง 1:1) */
+let raw=null,off=null,sm=null;
+addEventListener('deviceorientation',e=>{if(e.alpha!=null)raw=[e.alpha,e.beta,e.gamma]});
+function rpy(a,b,g){const d=Math.PI/180;a*=d;b*=d;g*=d;
+ const ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b),cg=Math.cos(g),sg=Math.sin(g);
+ const m11=ca*cg-sa*sb*sg,m21=sa*cg+ca*sb*sg,m31=-cb*sg,m12=-cb*sa,m22=ca*cb,m32=sb,m13=ca*sg+sa*sb*cg,m23=sa*sg-ca*sb*cg,m33=cb*cg;
+ const fx=-m13,fy=-m23,fz=-m33; // ทิศกล้องหลัง
+ return [Math.atan2(fx,fy)/d,Math.asin(Math.max(-1,Math.min(1,fz)))/d,Math.atan2(m31,m32)/d]}
+const wrap=a=>((a+540)%360)-180;
+function track(r){const t=rpy(...r);if(!off)off=t.slice();
+ let y=wrap(t[0]-off[0]),p=t[1]-off[1],ro=wrap(t[2]-off[2]);
+ if($('iy').checked)y=-y;if($('ip').checked)p=-p;if($('ir').checked)ro=-ro;
+ const k=1-S.stab/100*.95; // กันสั่น %
+ if(!sm)sm=[y,p,ro];else{sm[0]+=wrap(y-sm[0])*k;sm[1]+=(p-sm[1])*k;sm[2]+=wrap(ro-sm[2])*k}
+ return sm}
+function recenter(){off=null;sm=null}
+function toggleEn(){enabled=!enabled;const b=$('en');b.textContent=enabled?'● ติดตาม: เปิด':'○ ติดตาม: ปิด';b.className=enabled?'p':'off';
+ if(!enabled)tx({y:0,p:0,r:0,e:0});else recenter()}
+
+/* ถ่ายรูป / วิดีโอ */
+let cap='photo',mr=null;
+function setCap(m){cap=m;$('tp').classList.toggle('on',m=='photo');$('tv').classList.toggle('on',m=='video')}
+function shutter(){
+ if(cap=='photo'){cv.toBlob(b=>dl(b,'dcs-cam-'+Date.now()+'.png'))}
+ else if(mr){mr.stop()}
+ else{const ch=[];const r=new MediaRecorder(cv.captureStream(30));mr=r;r.ondataavailable=e=>ch.push(e.data);
+  r.onstop=()=>{dl(new Blob(ch,{type:r.mimeType}),'dcs-cam-'+Date.now()+(r.mimeType.includes('mp4')?'.mp4':'.webm'));mr=null;$('shut').classList.remove('rec')};
+  r.start();$('shut').classList.add('rec')}
+}
+if(isPhone)msg('แนะนำ: เลือก "โหมดมือถือ" แล้วถือมือถือแนวตั้งเหมือนถ่ายภาพ');
+</script></body></html>
